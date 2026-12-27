@@ -16,6 +16,7 @@ let next: SpeechSynthesisUtterance | undefined
 function start(utterance: SpeechSynthesisUtterance) {
   current = utterance
   utterance.onend = utterance.onerror = () => {
+    if (current !== utterance) return
     current = undefined
     if (next) start(next)
   }
@@ -33,6 +34,8 @@ export function speak(text: string): boolean {
   // Android пишет код языка через подчёркивание: es_ES
   const [voice] = (synth?.getVoices() ?? []).filter((v) => v.lang.replace('_', '-') === 'es-ES').sort((a, b) => rank(a) - rank(b))
   if (!synth || !voice) return false
+  // Система может оборвать речь без события: звонок, блокировка экрана
+  if (!synth.speaking && !synth.pending) current = next = undefined
   const repeated = (next ?? current)?.text === text
   if (current) stopSpeech()
   if (repeated) return true
