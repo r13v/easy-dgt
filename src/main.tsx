@@ -1,0 +1,336 @@
+import { render } from 'preact'
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
+import { EXAM_QUESTIONS, QUESTIONS, TOPICS, WORDS, source, type Question } from './data'
+import { isLearned, isMistake, record, shuffle, studyOrder } from './progress'
+import './style.css'
+
+const EXAM_SIZE = 30
+const EXAM_MINUTES = 30
+const EXAM_MAX_ERRORS = 3
+const LETTERS = ['A', 'B', 'C']
+
+type Screen =
+  | { name: 'home' }
+  | { name: 'study'; title: string; questions: Question[] }
+  | { name: 'exam'; questions: Question[] }
+
+function App() {
+  const [screen, setScreen] = useState<Screen>({ name: 'home' })
+  const go = (s: Screen) => {
+    setScreen(s)
+    scrollTo(0, 0)
+  }
+  const home = () => go({ name: 'home' })
+  if (screen.name === 'study') return <Study {...screen} onExit={home} />
+  if (screen.name === 'exam') return <Exam {...screen} onExit={home} />
+  return <Home go={go} />
+}
+
+function Home({ go }: { go: (s: Screen) => void }) {
+  const mistakes = QUESTIONS.filter(isMistake)
+  const study = (title: string, qs: Question[]) => go({ name: 'study', title, questions: studyOrder(qs) })
+  return (
+    <main>
+      <h1>Easy DGT</h1>
+      <p class="muted">
+        Теория на права категории B. Выучено {QUESTIONS.filter(isLearned).length} из {QUESTIONS.length}.
+      </p>
+      <div class="modes">
+        <button class="primary" onClick={() => study('Все темы', QUESTIONS)}>Учить всё</button>
+        <button disabled={!mistakes.length} onClick={() => study('Ошибки', mistakes)}>
+          Ошибки: {mistakes.length}
+        </button>
+        <button onClick={() => go({ name: 'exam', questions: shuffle(EXAM_QUESTIONS).slice(0, EXAM_SIZE) })}>
+          Экзамен
+        </button>
+      </div>
+      <p class="muted">Ответ выбирается буквой. Тап по испанскому слову показывает перевод (кроме экзамена).</p>
+      <h2>Темы</h2>
+      <ul class="topics">
+        {Object.entries(TOPICS).map(([id, [es, ru]]) => {
+          const qs = QUESTIONS.filter((q) => q.topic === id)
+          const learned = qs.filter(isLearned).length
+          return (
+            <li key={id}>
+              <button onClick={() => study(ru, qs)}>
+                <span>
+                  <b lang="es">{es}</b>
+                  <small>{ru}</small>
+                </span>
+                <span class="muted">{learned}/{qs.length}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      <footer class="muted">
+        <p>
+          Вопросы и ответы: <span lang="es">revista «Tráfico y Seguridad Vial»</span> (DGT),{' '}
+          <a href="https://revista.dgt.es/es/test/">revista.dgt.es</a>, №218–279. Подборка:{' '}
+          <a href="https://github.com/Carlopin67/teorico-b">teorico-b</a>. Знаки: официальный каталог из{' '}
+          <a href="https://www.boe.es/buscar/act.php?id=BOE-A-2003-23514#A5">BOE</a>. Тема «Каталог» собрана по нему
+          автоматически и в экзамен не входит.
+        </p>
+        <p>
+          Перевод, объяснения и словарь сделаны ИИ. У каждого объяснения есть цитата из закона или материалов DGT.
+          Правила на 27.12.2026. Неофициальное приложение.
+        </p>
+      </footer>
+    </main>
+  )
+}
+
+function Study({ title, questions, onExit }: { title: string; questions: Question[]; onExit: () => void }) {
+  const [index, setIndex] = useState(0)
+  const [picked, setPicked] = useState<number>()
+  const [ru, setRu] = useState(false)
+  const question = questions[index]
+
+  const pick = (i: number) => {
+    if (picked !== undefined) return
+    setPicked(i)
+    record(question, i === question.a)
+  }
+  const next = () => {
+    if (index + 1 === questions.length) return onExit()
+    setIndex(index + 1)
+    setPicked(undefined)
+    setRu(false)
+    scrollTo(0, 0)
+  }
+
+  useKeys((key) => {
+    const i = '123'.indexOf(key)
+    if (i >= 0) pick(i)
+    else if (key === 'r' || key === 'к') setRu(!ru)
+    else if (key === 'ArrowRight' && picked !== undefined) next()
+  })
+
+  return (
+    <main>
+      <Header onExit={onExit} title={title} right={`${index + 1} / ${questions.length}`} />
+      <Card key={question.id} question={question} picked={picked} revealed={picked !== undefined} ru={ru} words onPick={pick} />
+      <div class="bar">
+        <button aria-pressed={ru} onClick={() => setRu(!ru)}>{ru ? 'Скрыть русский' : 'По-русски'}</button>
+        <button class="primary" disabled={picked === undefined} onClick={next}>
+          {index + 1 === questions.length ? 'Готово' : 'Дальше'}
+        </button>
+      </div>
+    </main>
+  )
+}
+
+function Exam({ questions, onExit }: { questions: Question[]; onExit: () => void }) {
+  const [index, setIndex] = useState(0)
+  const [answers, setAnswers] = useState<(number | undefined)[]>(() => questions.map(() => undefined))
+  const [deadline] = useState(() => Date.now() + EXAM_MINUTES * 60_000)
+  const [left, setLeft] = useState(EXAM_MINUTES * 60)
+  const [done, setDone] = useState(false)
+
+  const finish = () => {
+    questions.forEach((q, i) => {
+      if (answers[i] !== undefined) record(q, answers[i] === q.a)
+    })
+    setDone(true)
+    scrollTo(0, 0)
+  }
+
+  useEffect(() => {
+    if (done) return
+    const timer = setInterval(() => setLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000))), 500)
+    return () => clearInterval(timer)
+  }, [done])
+  useEffect(() => {
+    if (left === 0 && !done) finish()
+  }, [left])
+
+  const pick = (i: number) => setAnswers((prev) => prev.with(index, i))
+  const move = (i: number) => {
+    setIndex(i)
+    scrollTo(0, 0)
+  }
+  useKeys((key) => {
+    if (done) return
+    const i = '123'.indexOf(key)
+    if (i >= 0) pick(i)
+    else if (key === 'ArrowRight' && index + 1 < questions.length) move(index + 1)
+    else if (key === 'ArrowLeft' && index > 0) move(index - 1)
+  })
+
+  if (done) return <ExamResult questions={questions} answers={answers} onExit={onExit} />
+
+  const unanswered = answers.filter((a) => a === undefined).length
+  const last = index + 1 === questions.length
+  return (
+    <main>
+      <Header
+        onExit={onExit}
+        title={`${index + 1} / ${questions.length}`}
+        right={`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}
+      />
+      <Card key={questions[index].id} question={questions[index]} picked={answers[index]} onPick={pick} />
+      <div class="bar">
+        <button disabled={index === 0} onClick={() => move(index - 1)}>Назад</button>
+        {last ? (
+          <button class="primary" onClick={finish}>
+            {unanswered ? `Завершить, без ответа: ${unanswered}` : 'Завершить'}
+          </button>
+        ) : (
+          <button class="primary" onClick={() => move(index + 1)}>Дальше</button>
+        )}
+      </div>
+    </main>
+  )
+}
+
+function ExamResult(props: { questions: Question[]; answers: (number | undefined)[]; onExit: () => void }) {
+  const [ru, setRu] = useState(false)
+  const wrong = props.questions.map((q, i) => ({ q, a: props.answers[i] })).filter(({ q, a }) => a !== q.a)
+  const passed = wrong.length <= EXAM_MAX_ERRORS
+  return (
+    <main>
+      <Header onExit={props.onExit} title="Экзамен" />
+      <h1 class={passed ? 'good' : 'bad'}>{passed ? 'Apto: сдано' : 'No apto: не сдано'}</h1>
+      <p>Ошибок: {wrong.length}, допустимо {EXAM_MAX_ERRORS}.</p>
+      {wrong.map(({ q, a }) => (
+        <Card key={q.id} question={q} picked={a} revealed ru={ru} words />
+      ))}
+      <div class="bar">
+        {wrong.length > 0 && (
+          <button aria-pressed={ru} onClick={() => setRu(!ru)}>{ru ? 'Скрыть русский' : 'По-русски'}</button>
+        )}
+        <button class="primary" onClick={props.onExit}>На главную</button>
+      </div>
+    </main>
+  )
+}
+
+function Header({ title, right, onExit }: { title: string; right?: string; onExit: () => void }) {
+  return (
+    <header>
+      <button aria-label="На главную" onClick={onExit}>✕</button>
+      <b>{title}</b>
+      <span class="count">{right}</span>
+    </header>
+  )
+}
+
+type CardProps = {
+  question: Question
+  picked?: number
+  revealed?: boolean
+  ru?: boolean
+  /** Слова кликабельны, а ответ выбирается буквой. Иначе (экзамен) ответ выбирается всей строкой */
+  words?: boolean
+  onPick?: (i: number) => void
+}
+
+function Card({ question, picked, revealed, ru, words, onPick }: CardProps) {
+  const [word, setWord] = useState<string>()
+  const { exp } = question
+  const src = exp && source(exp.ref, question.issue)
+  const link = src?.url ? <a href={src.url} target="_blank" rel="noreferrer">{src.label}</a> : src?.label
+  const es = (text: string) => (words ? <Spanish text={text} active={word} onWord={setWord} /> : <span lang="es">{text}</span>)
+  const mark = (i: number) => {
+    if (revealed) return i === question.a ? 'right' : i === picked ? 'wrong' : ''
+    return i === picked ? 'picked' : ''
+  }
+  return (
+    <article class="card">
+      {question.img && <img class="sign" src={`./signs/${question.img}`} alt="Дорожный знак к вопросу" />}
+      <h2 class="question">{es(question.q)}</h2>
+      {ru && <p class="ru">{question.ru.q}</p>}
+      <ol class="options">
+        {question.o.map((option, i) => {
+          const text = (
+            <span class="text">
+              {es(option)}
+              {ru && <span class="ru">{question.ru.o[i]}</span>}
+            </span>
+          )
+          const label = `Ответ ${LETTERS[i]}: ${option}`
+          return (
+            <li key={i} class={mark(i)}>
+              {words ? (
+                <>
+                  <button class="letter" aria-label={label} disabled={revealed} onClick={() => onPick?.(i)}>{LETTERS[i]}</button>
+                  {text}
+                </>
+              ) : (
+                <button class="row" aria-pressed={i === picked} onClick={() => onPick?.(i)}>
+                  <span class="letter">{LETTERS[i]}</span>
+                  {text}
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+      <div role="status">
+        {revealed && (
+          <section class="exp">
+            <b class={picked === question.a ? 'good' : 'bad'}>
+              {picked === question.a ? 'Correcto' : `Respuesta correcta: ${LETTERS[question.a]}`}
+            </b>
+            {exp && src ? (
+              <>
+                <p>{es(exp.es)}</p>
+                {ru && <p class="ru">{exp.ru}</p>}
+                {exp.quote ? (
+                  <details>
+                    <summary>Источник: {link}</summary>
+                    <blockquote>{es(exp.quote)}</blockquote>
+                  </details>
+                ) : (
+                  <p class="source">Дословно из источника: {link}</p>
+                )}
+              </>
+            ) : (
+              <p class="muted">Объяснения нет: ответ официальный, но подтверждающей цитаты в законе и мануале DGT не нашлось.</p>
+            )}
+          </section>
+        )}
+      </div>
+      {word && (
+        <div class="gloss" role="status">
+          <span>
+            <b lang="es">{word}</b>
+            {WORDS[word][0] !== word && <i lang="es"> ← {WORDS[word][0]}</i>}
+            <br />
+            {WORDS[word][1]}
+          </span>
+          <button aria-label="Закрыть перевод слова" onClick={() => setWord(undefined)}>✕</button>
+        </div>
+      )}
+    </article>
+  )
+}
+
+/** Испанский текст, где тап по слову показывает перевод */
+function Spanish({ text, active, onWord }: { text: string; active?: string; onWord: (w: string) => void }) {
+  return (
+    <span lang="es">
+      {text.split(/(\p{L}+)/u).map((part, i) => {
+        const key = part.toLowerCase()
+        return i % 2 ? (
+          <span key={i} class={key === active ? 'word active' : 'word'} onClick={() => onWord(key)}>{part}</span>
+        ) : (
+          part
+        )
+      })}
+    </span>
+  )
+}
+
+function useKeys(handler: (key: string) => void) {
+  // Layout: обработчик обновляется до следующего нажатия
+  useLayoutEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) handler(e.key)
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  })
+}
+
+render(<App />, document.getElementById('app')!)
