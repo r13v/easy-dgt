@@ -1,6 +1,7 @@
 import { render } from 'preact'
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { EXAM_QUESTIONS, QUESTIONS, SCENES, TOPICS, WORDS, source, type Question } from './data'
+import { clearPlace, loadPlace, savePlace, type Exam as ExamPlace, type Place, type Study as StudyPlace } from './place'
 import { isLearned, isMistake, record, shuffle, studyOrder } from './progress'
 import { speak, stopSpeech } from './speech'
 import { VoiceHelp } from './voice-help'
@@ -11,25 +12,27 @@ const EXAM_MINUTES = 30
 const EXAM_MAX_ERRORS = 3
 const LETTERS = ['A', 'B', 'C']
 
-type Screen =
-  | { name: 'home' }
-  | { name: 'study'; title: string; questions: Question[] }
-  | { name: 'exam'; questions: Question[] }
+type Screen = { name: 'home' } | Place
 
 function App() {
-  const [screen, setScreen] = useState<Screen>({ name: 'home' })
+  const [screen, setScreen] = useState<Screen>(() => loadPlace() ?? { name: 'home' })
   const show = (s: Screen) => {
     setScreen(s)
     scrollTo(0, 0)
   }
   // Запись в истории нужна, чтобы «Назад» в браузере вела на главную, а не с сайта
   const go = (s: Screen) => {
-    history.pushState(null, '')
+    history.pushState('screen', '')
     show(s)
   }
   const home = () => history.back()
   useEffect(() => {
-    const onPop = () => show({ name: 'home' })
+    // Приложение открылось сразу на вопросе: «Назад» всё равно должно вести на главную
+    if (screen.name !== 'home' && !history.state) history.pushState('screen', '')
+    const onPop = () => {
+      clearPlace()
+      show({ name: 'home' })
+    }
     addEventListener('popstate', onPop)
     return () => removeEventListener('popstate', onPop)
   }, [])
@@ -40,7 +43,16 @@ function App() {
 
 function Home({ go }: { go: (s: Screen) => void }) {
   const mistakes = QUESTIONS.filter(isMistake)
-  const study = (title: string, qs: Question[]) => go({ name: 'study', title, questions: studyOrder(qs) })
+  const study = (title: string, qs: Question[]) => go({ name: 'study', title, questions: studyOrder(qs), index: 0 })
+  const exam = () =>
+    go({
+      name: 'exam',
+      questions: shuffle(EXAM_QUESTIONS).slice(0, EXAM_SIZE),
+      index: 0,
+      answers: Array(EXAM_SIZE).fill(null),
+      deadline: Date.now() + EXAM_MINUTES * 60_000,
+      done: false,
+    })
   return (
     <main>
       <h1>Easy DGT</h1>
@@ -52,9 +64,7 @@ function Home({ go }: { go: (s: Screen) => void }) {
         <button disabled={!mistakes.length} onClick={() => study('Ошибки', mistakes)}>
           Ошибки: {mistakes.length}
         </button>
-        <button onClick={() => go({ name: 'exam', questions: shuffle(EXAM_QUESTIONS).slice(0, EXAM_SIZE) })}>
-          Экзамен
-        </button>
+        <button onClick={exam}>Экзамен</button>
       </div>
       <p class="muted">Ответ выбирается буквой. Тап по испанскому слову показывает перевод и произносит его, динамик читает фразу целиком. На экзамене этого нет.</p>
       <VoiceHelp />
@@ -93,11 +103,13 @@ function Home({ go }: { go: (s: Screen) => void }) {
   )
 }
 
-function Study({ title, questions, onExit }: { title: string; questions: Question[]; onExit: () => void }) {
-  const [index, setIndex] = useState(0)
-  const [picked, setPicked] = useState<number>()
+function Study({ onExit, ...place }: StudyPlace & { onExit: () => void }) {
+  const { title, questions } = place
+  const [index, setIndex] = useState(place.index)
+  const [picked, setPicked] = useState(place.picked)
   const [ru, setRu] = useState(false)
   const question = questions[index]
+  useLayoutEffect(() => savePlace({ name: 'study', title, questions, index, picked }), [index, picked])
 
   const pick = (i: number) => {
     if (picked !== undefined) return
@@ -133,16 +145,18 @@ function Study({ title, questions, onExit }: { title: string; questions: Questio
   )
 }
 
-function Exam({ questions, onExit }: { questions: Question[]; onExit: () => void }) {
-  const [index, setIndex] = useState(0)
-  const [answers, setAnswers] = useState<(number | undefined)[]>(() => questions.map(() => undefined))
-  const [deadline] = useState(() => Date.now() + EXAM_MINUTES * 60_000)
-  const [left, setLeft] = useState(EXAM_MINUTES * 60)
-  const [done, setDone] = useState(false)
+function Exam({ onExit, ...place }: ExamPlace & { onExit: () => void }) {
+  const { questions, deadline } = place
+  const secondsLeft = () => Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+  const [index, setIndex] = useState(place.index)
+  const [answers, setAnswers] = useState(place.answers)
+  const [left, setLeft] = useState(secondsLeft)
+  const [done, setDone] = useState(place.done)
+  useLayoutEffect(() => savePlace({ name: 'exam', questions, index, answers, deadline, done }), [index, answers, done])
 
   const finish = () => {
     questions.forEach((q, i) => {
-      if (answers[i] !== undefined) record(q, answers[i] === q.a)
+      if (answers[i] !== null) record(q, answers[i] === q.a)
     })
     setDone(true)
     scrollTo(0, 0)
@@ -150,7 +164,7 @@ function Exam({ questions, onExit }: { questions: Question[]; onExit: () => void
 
   useEffect(() => {
     if (done) return
-    const timer = setInterval(() => setLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000))), 500)
+    const timer = setInterval(() => setLeft(secondsLeft()), 500)
     return () => clearInterval(timer)
   }, [done])
   useEffect(() => {
@@ -172,7 +186,7 @@ function Exam({ questions, onExit }: { questions: Question[]; onExit: () => void
 
   if (done) return <ExamResult questions={questions} answers={answers} onExit={onExit} />
 
-  const unanswered = answers.filter((a) => a === undefined).length
+  const unanswered = answers.filter((a) => a === null).length
   const last = index + 1 === questions.length
   return (
     <main>
@@ -181,7 +195,7 @@ function Exam({ questions, onExit }: { questions: Question[]; onExit: () => void
         title={`${index + 1} / ${questions.length}`}
         right={`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}
       />
-      <Card key={questions[index].id} question={questions[index]} picked={answers[index]} onPick={pick} />
+      <Card key={questions[index].id} question={questions[index]} picked={answers[index] ?? undefined} onPick={pick} />
       <div class="bar">
         <button disabled={index === 0} onClick={() => move(index - 1)}>Назад</button>
         {last ? (
@@ -196,7 +210,7 @@ function Exam({ questions, onExit }: { questions: Question[]; onExit: () => void
   )
 }
 
-function ExamResult(props: { questions: Question[]; answers: (number | undefined)[]; onExit: () => void }) {
+function ExamResult(props: { questions: Question[]; answers: ExamPlace['answers']; onExit: () => void }) {
   const [ru, setRu] = useState(false)
   const wrong = props.questions.map((q, i) => ({ q, a: props.answers[i] })).filter(({ q, a }) => a !== q.a)
   const passed = wrong.length <= EXAM_MAX_ERRORS
@@ -206,7 +220,7 @@ function ExamResult(props: { questions: Question[]; answers: (number | undefined
       <h1 class={passed ? 'good' : 'bad'}>{passed ? 'Apto: сдано' : 'No apto: не сдано'}</h1>
       <p>Ошибок: {wrong.length}, допустимо {EXAM_MAX_ERRORS}.</p>
       {wrong.map(({ q, a }) => (
-        <Card key={q.id} question={q} picked={a} revealed ru={ru} words />
+        <Card key={q.id} question={q} picked={a ?? undefined} revealed ru={ru} words />
       ))}
       <div class="bar">
         {wrong.length > 0 && (
