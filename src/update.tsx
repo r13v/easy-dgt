@@ -2,14 +2,16 @@ import { useEffect, useState } from 'preact/hooks'
 
 type State = { done: number; total: number } | 'failed' | 'ready'
 
-const sw = navigator.serviceWorker
+// Во встроенных браузерах некоторых приложений его нет
+const sw: ServiceWorkerContainer | undefined = navigator.serviceWorker
 /** Страницей уже управляет воркер, значит скачивается обновление, а не первая копия для офлайна */
-let installed = Boolean(sw.controller)
+let installed = Boolean(sw?.controller)
 
 /** Ход скачивания сайта в кэш. Сообщения присылает sw.js */
 export function Update() {
   const [state, setState] = useState<State>()
   useEffect(() => {
+    if (!sw) return
     sw.onmessage = ({ data }) => setState(data)
     sw.oncontrollerchange = () => {
       setState(installed ? 'ready' : undefined)

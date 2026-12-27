@@ -28,11 +28,13 @@ addEventListener('install', (event) => {
       // Если что-то не скачалось, установка повторится при следующем заходе и продолжит с этого места
       let done = 0
       const total = missing.length
-      try {
-        await Promise.all(missing.map((path) => download(cache, path).then(() => report({ done: ++done, total }))))
-      } catch (error) {
+      const results = await Promise.allSettled(
+        missing.map((path) => download(cache, path).then(() => report({ done: ++done, total }))),
+      )
+      const failed = results.find((r) => r.status === 'rejected')
+      if (failed) {
         await report('failed')
-        throw error
+        throw failed.reason
       }
     })(),
   )
