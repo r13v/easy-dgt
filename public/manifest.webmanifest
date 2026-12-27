@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Easy DGT: теория на права в Испании",
+  "short_name": "Easy DGT",
+  "description": "Билеты DGT на испанском с переводом и объяснениями на русском",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f5f2",
+  "theme_color": "#f5f5f2",
+  "icons": [
+    { "src": "icons/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

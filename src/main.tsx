@@ -1,6 +1,6 @@
 import { render } from 'preact'
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
-import { EXAM_QUESTIONS, QUESTIONS, TOPICS, WORDS, source, type Question } from './data'
+import { EXAM_QUESTIONS, QUESTIONS, SCENES, TOPICS, WORDS, source, type Question } from './data'
 import { isLearned, isMistake, record, shuffle, studyOrder } from './progress'
 import './style.css'
 
@@ -79,7 +79,7 @@ function Home({ go }: { go: (s: Screen) => void }) {
           <a href="https://revista.dgt.es/es/test/">revista.dgt.es</a>, №218–279. Подборка:{' '}
           <a href="https://github.com/Carlopin67/teorico-b">teorico-b</a>. Знаки: официальный каталог из{' '}
           <a href="https://www.boe.es/buscar/act.php?id=BOE-A-2003-23514#A5">BOE</a>. Тема «Каталог» собрана по нему
-          автоматически и в экзамен не входит.
+          автоматически и в экзамен не входит. Схемы нарисованы для этого сайта вместо фотографий журнала.
         </p>
         <p>
           Перевод, объяснения и словарь сделаны ИИ. У каждого объяснения есть цитата из закона или материалов DGT.
@@ -248,6 +248,9 @@ function Card({ question, picked, revealed, ru, words, onPick }: CardProps) {
   return (
     <article class="card">
       {question.img && <img class="sign" src={`./signs/${question.img}`} alt="Дорожный знак к вопросу" />}
+      {question.id in SCENES && (
+        <img class="scene" src={`./scenes/${question.id}.svg`} width="480" height="320" alt={`Схема: ${SCENES[question.id]}`} />
+      )}
       <h2 class="question">{es(question.q)}</h2>
       {ru && <p class="ru">{question.ru.q}</p>}
       <ol class="options">
@@ -344,3 +347,5 @@ function useKeys(handler: (key: string) => void) {
 }
 
 render(<App />, document.getElementById('app')!)
+// В dev-режиме sw.js нет, его создаёт сборка
+if (import.meta.env.PROD) navigator.serviceWorker.register('./sw.js')

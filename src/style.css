@@ -61,6 +61,7 @@ header button { justify-self: start; }
 .card { margin-top: 1rem; }
 .card + .card { padding-top: 1rem; border-top: 1px solid var(--line); }
 .sign { display: block; height: 10rem; max-width: 100%; margin: 0 auto 1rem; object-fit: contain; }
+.scene { display: block; width: min(100%, 27rem); height: auto; margin: 0 auto 1rem; border-radius: 0.75rem; }
 .question { margin: 0; font-size: 1.3rem; }
 .ru { display: block; margin: 0.35rem 0 0; color: var(--muted); font-size: 1rem; font-weight: 400; }
 .options { display: grid; gap: 0.6rem; margin: 1rem 0; padding: 0; list-style: none; }
