@@ -89,4 +89,9 @@ blockquote { margin: 0; padding-inline-start: 0.75rem; border-inline-start: 3px 
 .bar { position: fixed; z-index: 1; inset: auto 0 0; display: flex; justify-content: center; gap: 0.75rem; padding: 0.75rem max(1rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); border-top: 1px solid var(--line); background: var(--bg); }
 .bar button { flex: 1; max-width: 20.5rem; }
 .gloss { position: fixed; z-index: 1; inset: auto 1rem calc(var(--bar) + 0.5rem); display: flex; justify-content: space-between; align-items: center; gap: 1rem; max-width: 42rem; margin: auto; padding: 0.6rem 0.6rem 0.6rem 1rem; border-radius: 0.75rem; background: var(--text); color: var(--bg); }
+.gloss { max-height: 60dvh; overflow-y: auto; }
+.gloss:has(details[open]) { align-items: start; }
+.gloss details { color: inherit; }
+.voice-help ol { margin: 0.25rem 0; padding-inline-start: 1.5rem; }
+.voice-help p { margin: 0.25rem 0; }
 .gloss button { flex: none; border: 0; background: none; }
