@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { EXAM_QUESTIONS, QUESTIONS, SCENES, TOPICS, WORDS, source, type Question } from './data'
 import { isLearned, isMistake, record, shuffle, studyOrder } from './progress'
 import { speak, stopSpeech } from './speech'
+import { VoiceHelp } from './voice-help'
 import './style.css'
 
 const EXAM_SIZE = 30
@@ -56,6 +57,7 @@ function Home({ go }: { go: (s: Screen) => void }) {
         </button>
       </div>
       <p class="muted">Ответ выбирается буквой. Тап по испанскому слову показывает перевод и произносит его, динамик читает фразу целиком. На экзамене этого нет.</p>
+      <VoiceHelp />
       <h2>Темы</h2>
       <ul class="topics">
         {Object.entries(TOPICS).map(([id, [es, ru]]) => {
@@ -330,7 +332,10 @@ function Card({ question, picked, revealed, ru, words, onPick }: CardProps) {
       </div>
       {noVoice ? (
         <div class="gloss" role="status">
-          <span>На устройстве нет испанского голоса (es-ES). Его можно установить в настройках синтеза речи.</span>
+          <div>
+            На устройстве нет испанского голоса (es-ES).
+            <VoiceHelp />
+          </div>
           <button aria-label="Закрыть сообщение" onClick={() => setNoVoice(false)}>✕</button>
         </div>
       ) : word && (
