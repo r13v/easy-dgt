@@ -4,6 +4,7 @@ import { EXAM_QUESTIONS, QUESTIONS, SCENES, TOPICS, WORDS, source, type Question
 import { clearPlace, loadPlace, savePlace, type Exam as ExamPlace, type Place, type Study as StudyPlace } from './place'
 import { isLearned, isMistake, record, shuffle, studyOrder } from './progress'
 import { speak, stopSpeech } from './speech'
+import { Update } from './update'
 import { VoiceHelp } from './voice-help'
 import './style.css'
 
@@ -394,6 +395,10 @@ function useKeys(handler: (key: string) => void) {
   })
 }
 
-render(<App />, document.getElementById('app')!)
-// В dev-режиме sw.js нет, его создаёт сборка
-if (import.meta.env.PROD) navigator.serviceWorker.register('./sw.js')
+render(
+  <>
+    <Update />
+    <App />
+  </>,
+  document.getElementById('app')!,
+)

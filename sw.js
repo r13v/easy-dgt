@@ -13,6 +13,11 @@ async function download(cache, path) {
   await cache.put(key(path), response)
 }
 
+/** Ход скачивания показывает страница, см. src/update.tsx */
+async function report(state) {
+  for (const client of await clients.matchAll({ includeUncontrolled: true })) client.postMessage(state)
+}
+
 addEventListener('install', (event) => {
   skipWaiting()
   event.waitUntil(
@@ -21,7 +26,16 @@ addEventListener('install', (event) => {
       const have = new Set((await cache.keys()).map((r) => r.url))
       const missing = Object.keys(FILES).filter((path) => !have.has(key(path)))
       // Если что-то не скачалось, установка повторится при следующем заходе и продолжит с этого места
-      await Promise.all(missing.map((path) => download(cache, path)))
+      let done = 0
+      const total = missing.length
+      const results = await Promise.allSettled(
+        missing.map((path) => download(cache, path).then(() => report({ done: ++done, total }))),
+      )
+      const failed = results.find((r) => r.status === 'rejected')
+      if (failed) {
+        await report('failed')
+        throw failed.reason
+      }
     })(),
   )
 })
