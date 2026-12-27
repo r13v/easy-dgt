@@ -1,4 +1,5 @@
 import questionsJson from './data/questions.json'
+import scenesJson from './data/scenes.json'
 import wordsJson from './data/words.json'
 
 export type Question = {
@@ -35,6 +36,8 @@ export const TOPICS = {
 export const QUESTIONS = questionsJson as Question[]
 /** Настоящие вопросы DGT, без собранных по каталогу знаков */
 export const EXAM_QUESTIONS = QUESTIONS.filter((q) => q.topic !== 'catalogo')
+/** id вопроса → описание схемы public/scenes/<id>.svg */
+export const SCENES: Record<string, string> = scenesJson
 /** форма слова → [начальная форма, перевод] */
 export const WORDS = wordsJson as unknown as Record<string, [string, string]>
 
