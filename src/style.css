@@ -74,6 +74,9 @@ header button { justify-self: start; }
 .options .right .letter { color: var(--good); }
 .options .wrong { border-color: var(--bad); background: var(--bad-bg); }
 .options .wrong .letter { color: var(--bad); }
+.spoken { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
+.say { flex: none; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--accent); }
+.options .say { align-self: center; }
 .word { cursor: pointer; border-radius: 0.25rem; }
 .word.active { background: var(--active); }
 @media (hover: hover) { .word:hover { background: var(--active); } }

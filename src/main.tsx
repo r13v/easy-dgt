@@ -2,6 +2,7 @@ import { render } from 'preact'
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { EXAM_QUESTIONS, QUESTIONS, SCENES, TOPICS, WORDS, source, type Question } from './data'
 import { isLearned, isMistake, record, shuffle, studyOrder } from './progress'
+import { speak, stopSpeech } from './speech'
 import './style.css'
 
 const EXAM_SIZE = 30
@@ -54,7 +55,7 @@ function Home({ go }: { go: (s: Screen) => void }) {
           Экзамен
         </button>
       </div>
-      <p class="muted">Ответ выбирается буквой. Тап по испанскому слову показывает перевод (кроме экзамена).</p>
+      <p class="muted">Ответ выбирается буквой. Тап по испанскому слову показывает перевод и произносит его, динамик читает фразу целиком. На экзамене этого нет.</p>
       <h2>Темы</h2>
       <ul class="topics">
         {Object.entries(TOPICS).map(([id, [es, ru]]) => {
@@ -237,10 +238,26 @@ type CardProps = {
 
 function Card({ question, picked, revealed, ru, words, onPick }: CardProps) {
   const [word, setWord] = useState<string>()
+  const [noVoice, setNoVoice] = useState(false)
+  useEffect(() => stopSpeech, [])
   const { exp } = question
   const src = exp && source(exp.ref, question.issue)
   const link = src?.url ? <a href={src.url} target="_blank" rel="noreferrer">{src.label}</a> : src?.label
-  const es = (text: string) => (words ? <Spanish text={text} active={word} onWord={setWord} /> : <span lang="es">{text}</span>)
+  const es = (text: string) => (words ? <Spanish text={text} active={word} onWord={onWord} /> : <span lang="es">{text}</span>)
+  const onWord = (w: string) => {
+    setNoVoice(false)
+    setWord(w)
+    speak(w)
+  }
+  const say = (text: string, what: string) =>
+    words && (
+      <button class="say" aria-label={`Прослушать ${what}`} onClick={() => setNoVoice(!speak(text))}>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" />
+          <path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+      </button>
+    )
   const mark = (i: number) => {
     if (revealed) return i === question.a ? 'right' : i === picked ? 'wrong' : ''
     return i === picked ? 'picked' : ''
@@ -251,7 +268,10 @@ function Card({ question, picked, revealed, ru, words, onPick }: CardProps) {
       {question.id in SCENES && (
         <img class="scene" src={`./scenes/${question.id}.svg`} width="480" height="320" alt={`Схема: ${SCENES[question.id]}`} />
       )}
-      <h2 class="question">{es(question.q)}</h2>
+      <div class="spoken">
+        <h2 class="question">{es(question.q)}</h2>
+        {say(question.q, 'вопрос')}
+      </div>
       {ru && <p class="ru">{question.ru.q}</p>}
       <ol class="options">
         {question.o.map((option, i) => {
@@ -268,6 +288,7 @@ function Card({ question, picked, revealed, ru, words, onPick }: CardProps) {
                 <>
                   <button class="letter" aria-label={label} disabled={revealed} onClick={() => onPick?.(i)}>{LETTERS[i]}</button>
                   {text}
+                  {say(option, `ответ ${LETTERS[i]}`)}
                 </>
               ) : (
                 <button class="row" aria-pressed={i === picked} onClick={() => onPick?.(i)}>
@@ -287,7 +308,10 @@ function Card({ question, picked, revealed, ru, words, onPick }: CardProps) {
             </b>
             {exp && src ? (
               <>
-                <p>{es(exp.es)}</p>
+                <div class="spoken">
+                  <p>{es(exp.es)}</p>
+                  {say(exp.es, 'объяснение')}
+                </div>
                 {ru && <p class="ru">{exp.ru}</p>}
                 {exp.quote ? (
                   <details>
@@ -304,7 +328,12 @@ function Card({ question, picked, revealed, ru, words, onPick }: CardProps) {
           </section>
         )}
       </div>
-      {word && (
+      {noVoice ? (
+        <div class="gloss" role="status">
+          <span>На устройстве нет испанского голоса (es-ES). Его можно установить в настройках синтеза речи.</span>
+          <button aria-label="Закрыть сообщение" onClick={() => setNoVoice(false)}>✕</button>
+        </div>
+      ) : word && (
         <div class="gloss" role="status">
           <span>
             <b lang="es">{word}</b>
