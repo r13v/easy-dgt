@@ -16,11 +16,21 @@ type Screen =
 
 function App() {
   const [screen, setScreen] = useState<Screen>({ name: 'home' })
-  const go = (s: Screen) => {
+  const show = (s: Screen) => {
     setScreen(s)
     scrollTo(0, 0)
   }
-  const home = () => go({ name: 'home' })
+  // Запись в истории нужна, чтобы «Назад» в браузере вела на главную, а не с сайта
+  const go = (s: Screen) => {
+    history.pushState(null, '')
+    show(s)
+  }
+  const home = () => history.back()
+  useEffect(() => {
+    const onPop = () => show({ name: 'home' })
+    addEventListener('popstate', onPop)
+    return () => removeEventListener('popstate', onPop)
+  }, [])
   if (screen.name === 'study') return <Study {...screen} onExit={home} />
   if (screen.name === 'exam') return <Exam {...screen} onExit={home} />
   return <Home go={go} />
