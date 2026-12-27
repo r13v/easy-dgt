@@ -4,13 +4,24 @@ const FILES = __FILES__
 const CACHE = 'easy-dgt'
 const key = (path) => new URL(`${path}?${FILES[path]}`, registration.scope).href
 
+/** CDN GitHub Pages не смотрит на ?хеш и до 10 минут отдаёт старые файлы, поэтому содержимое сверяется с хешем */
+async function download(cache, path) {
+  const response = await fetch(key(path))
+  const digest = await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer())
+  const hash = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+  if (!hash.startsWith(FILES[path])) throw new Error(`${path}: не та версия файла`)
+  await cache.put(key(path), response)
+}
+
 addEventListener('install', (event) => {
   skipWaiting()
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE)
       const have = new Set((await cache.keys()).map((r) => r.url))
-      await cache.addAll(Object.keys(FILES).map(key).filter((url) => !have.has(url)))
+      const missing = Object.keys(FILES).filter((path) => !have.has(key(path)))
+      // Если что-то не скачалось, установка повторится при следующем заходе и продолжит с этого места
+      await Promise.all(missing.map((path) => download(cache, path)))
     })(),
   )
 })
