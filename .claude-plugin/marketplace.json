@@ -1,0 +1,12 @@
+{
+  "name": "easy-dgt",
+  "description": "Подготовка к теории DGT в Claude Code",
+  "owner": { "name": "r13v" },
+  "plugins": [
+    {
+      "name": "easy-dgt",
+      "source": "./",
+      "description": "Вопросы DGT над промптом, пока Claude думает"
+    }
+  ]
+}
