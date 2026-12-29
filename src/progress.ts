@@ -1,4 +1,5 @@
 import type { Question } from './data'
+import { shuffle } from './shuffle'
 
 /** id вопроса → верен ли последний ответ */
 type Progress = Record<string, boolean>
@@ -12,15 +13,6 @@ export const isLearned = (q: Question) => progress[q.id] === true
 export function record(q: Question, ok: boolean) {
   progress = { ...progress, [q.id]: ok }
   localStorage.setItem(KEY, JSON.stringify(progress))
-}
-
-export function shuffle<T>(items: T[]): T[] {
-  const a = [...items]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[a[i], a[j]] = [a[j], a[i]]
-  }
-  return a
 }
 
 /** Сначала ошибки и новые вперемешку, выученные в конце */
