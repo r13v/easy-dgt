@@ -1,6 +1,8 @@
 // Рисует схемы дорожных ситуаций в public/scenes/<id вопроса>.svg, а их описания кладёт в src/data/scenes.json.
 // Запуск: node scripts/scenes.js
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 const W = 480
 const H = 320
@@ -277,3 +279,10 @@ for (const [id, [body]] of Object.entries(SCENES)) {
 }
 const alts = Object.fromEntries(Object.entries(SCENES).map(([id, [, alt]]) => [id, alt]))
 writeFileSync(new URL('../src/data/scenes.json', import.meta.url), `${JSON.stringify(alts, null, 1)}\n`)
+
+// Терминал не рисует SVG, поэтому плагину для агентов нужны PNG. Конвертирует sips, он есть только в macOS
+const png = new URL('../core/scenes/', import.meta.url)
+rmSync(png, { recursive: true, force: true })
+mkdirSync(png)
+const svgs = Object.keys(SCENES).map((id) => fileURLToPath(new URL(`${id}.svg`, out)))
+execFileSync('sips', ['-s', 'format', 'png', ...svgs, '--out', fileURLToPath(png)], { stdio: 'ignore' })

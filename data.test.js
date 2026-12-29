@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 
 const read = (f) => JSON.parse(readFileSync(new URL(`src/data/${f}`, import.meta.url)))
@@ -34,6 +34,11 @@ test('у каждой схемы есть вопрос и файл', () => {
     assert.ok(ids.has(id), `#${id}`)
     assert.ok(existsSync(new URL(`public/scenes/${id}.svg`, import.meta.url)), `#${id}`)
   }
+})
+
+test('у каждой схемы есть PNG для терминала', () => {
+  const pngs = readdirSync(new URL('core/scenes/', import.meta.url))
+  assert.deepEqual(pngs.sort(), Object.keys(scenes).map((id) => `${id}.png`).sort())
 })
 
 test('у каждого испанского слова есть перевод', () => {
